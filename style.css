@@ -203,7 +203,8 @@ textarea::placeholder{color:var(--dim2);font-family:inherit}
 .call.chat-open .orb-halo{inset:-5px}
 .call.chat-open .heart{font-size:17px;animation:none}
 .call.chat-open .timer{font-size:15px;margin-bottom:0}
-.call.chat-open .sas-wrap{display:block;margin:5px 0 0}
+.call.chat-open .sas-wrap{display:flex;align-items:center;justify-content:center;gap:7px;margin:5px 0 0}
+.call.chat-open .sas-wrap::before{content:"安全码";font-size:9.5px;color:var(--dim2);letter-spacing:.1em;flex:none}
 .call.chat-open .sas-label{display:none}
 .call.chat-open .sas{display:inline-flex;gap:4px;font-size:12px}
 .call.chat-open .sas span{padding:3px 5px;min-width:18px;border-radius:6px}
@@ -272,6 +273,7 @@ textarea::placeholder{color:var(--dim2);font-family:inherit}
   .panel::before{display:none}
   .screen{padding:calc(14px + env(safe-area-inset-top)) 18px calc(12px + env(safe-area-inset-bottom))}
   .screen.call{padding:calc(10px + env(safe-area-inset-top)) 14px calc(8px + env(safe-area-inset-bottom))}
+  #s-home{justify-content:safe center}
   .orb{width:174px;height:174px;margin:4px auto 18px}
   .timer{font-size:36px}
   .lead{font-size:20px}
