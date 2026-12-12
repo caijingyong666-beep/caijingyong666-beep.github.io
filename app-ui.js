@@ -1,3 +1,126 @@
+/* =========================================================
+   心跳线 · 流程与界面模块
+   发起 / 加入 / 安全徽章 / 文字聊天 / 启动
+   ========================================================= */
+
+/* ---------------- 安全徽章 ---------------- */
+
+function renderSecurity() {
+  const bar = $("#secbar");
+  if (!bar) return;
+  const items = [];
+
+  items.push([state.lockKind || "", state.lockText]);
+  if (state.lockKind === "ok") items.push(["ok", "AES-256-GCM 逐帧加密"]);
+  items.push(["", state.route]);
+
+  const stunOn = !$("#stun") || $("#stun").checked;
+  items.push([stunOn ? "" : "ok", stunOn ? "STUN 仅探测地址" : "无外部网络请求"]);
+  items.push(["", "零服务器"]);
+  items.push(["", "无第三方脚本"]);
+  items.push([state.verified ? "ok" : "warn", state.verified ? "安全码已核对" : "安全码待核对"]);
+  if (state.textReady) items.push(["ok", "文字通道已加密"]);
+
+  bar.innerHTML = "";
+  items.forEach((pair, i) => {
+    const span = document.createElement("span");
+    span.className = "badge" + (pair[0] ? " " + pair[0] : "");
+    span.textContent = pair[1];
+    span.style.animationDelay = (i * 45) + "ms";
+    bar.appendChild(span);
+  });
+}
+
+function markStep(n) {
+  for (let i = 1; i <= 3; i++) {
+    const el = $("#step" + i);
+    if (!el) continue;
+    el.classList.toggle("active", i === n);
+    el.classList.toggle("done", i < n);
+  }
+}
+
+/* ---------------- 聊天 ---------------- */
+
+function updateChatDot() {
+  const btn = $("#btn-chat");
+  const dot = $("#chat-dot");
+  if (!btn || !dot) return;
+  if (state.unread > 0) {
+    dot.textContent = state.unread > 9 ? "9+" : String(state.unread);
+    btn.classList.add("has-dot");
+  } else {
+    btn.classList.remove("has-dot");
+  }
+}
+
+function pushMessage(who, text) {
+  const box = $("#msgs");
+  if (!box) return;
+  const row = document.createElement("div");
+  row.className = "msg " + (who === "me" ? "me" : "them");
+  const bubble = document.createElement("div");
+  bubble.className = "bubble";
+  bubble.textContent = text;
+  const stamp = document.createElement("span");
+  stamp.className = "t";
+  stamp.textContent = new Date().toTimeString().slice(0, 5);
+  if (who === "me") { row.appendChild(stamp); row.appendChild(bubble); }
+  else { row.appendChild(bubble); row.appendChild(stamp); }
+  box.appendChild(row);
+  box.scrollTop = box.scrollHeight;
+
+  if (who === "them" && !state.chatOpen) {
+    state.unread++;
+    updateChatDot();
+  }
+}
+
+function clearChat() {
+  const box = $("#msgs");
+  if (box) box.innerHTML = "";
+  state.unread = 0;
+  updateChatDot();
+}
+
+function showTyping(on) {
+  const el = $("#typing");
+  if (!el) return;
+  el.classList.toggle("on", !!on);
+  clearTimeout(state.typingTimer);
+  if (on) {
+    state.typingTimer = setTimeout(() => el.classList.remove("on"), 2600);
+  }
+}
+
+function toggleChat(force) {
+  const next = typeof force === "boolean" ? force : !state.chatOpen;
+  state.chatOpen = next;
+  const sCall = $("#s-call");
+  if (sCall) sCall.classList.toggle("chat-open", next);
+  const btn = $("#btn-chat");
+  if (btn) btn.classList.toggle("active", next);
+  if (next) {
+    state.unread = 0;
+    updateChatDot();
+    const box = $("#msgs");
+    if (box) box.scrollTop = box.scrollHeight;
+    setTimeout(() => { const inp = $("#msg-in"); if (inp) inp.focus(); }, 280);
+  }
+}
+
+async function doSend() {
+  const inp = $("#msg-in");
+  if (!inp) return;
+  const text = inp.value.trim();
+  if (!text) return;
+  inp.value = "";
+  pushMessage("me", text);
+  const ok = await sendTextPacket({ k: "msg", v: text, ts: Date.now() });
+  if (!ok) toast("没发出去：加密通道还没就绪", 2800);
+  sendTextPacket({ k: "typing", v: false });
+}
+
 /* ---------------- 发起方 ---------------- */
 
 async function hostStart() {
@@ -10,6 +133,7 @@ async function hostStart() {
   const sess = state.session;
 
   showScreen("s-signal");
+  markStep(1);
   $("#sig-title").textContent = "发起通话";
   $("#sig-out-box").style.display = "";
   $("#sig-in-box").style.display = "";
@@ -29,6 +153,8 @@ async function hostStart() {
 
     const dc = pc.createDataChannel("hl", { ordered: false, maxRetransmits: 0 });
     bindDC(dc, sess);
+    const dcT = pc.createDataChannel("hl-txt", { ordered: true });
+    bindTextDC(dcT, sess);
 
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
@@ -53,6 +179,7 @@ async function hostStart() {
       $("#sig-out-hint").textContent = "把下面这段发给 TA（本地文件模式没法分享链接）：";
       $("#btn-copy-link").style.display = "none";
     }
+    markStep(2);
     toast("邀请已生成，发给 TA");
   } catch (e) {
     console.error(e);
@@ -68,6 +195,7 @@ async function hostAcceptAnswer(code) {
     state.peerPub = b64u.dec(pack.pub);
     await state.pc.setRemoteDescription({ type: "answer", sdp: pack.sdp });
     if (sess !== state.session) return;
+    markStep(3);
     showScreen("s-call");
     setLock("", "正在握手…");
     $("#call-hint").textContent = "正在建立点对点通道…";
@@ -89,6 +217,7 @@ async function guestJoin(code) {
   const sess = state.session;
 
   showScreen("s-signal");
+  markStep(2);
   $("#sig-title").textContent = "加入通话";
   $("#sig-out-box").style.display = "none";
   $("#sig-in-box").style.display = "";
@@ -108,7 +237,9 @@ async function guestJoin(code) {
     const pc = createPC(sess);
     state.pc = pc;
     pc.ondatachannel = (e) => {
-      if (sess === state.session) bindDC(e.channel, sess);
+      if (sess !== state.session) return;
+      if (e.channel.label === "hl-txt") bindTextDC(e.channel, sess);
+      else bindDC(e.channel, sess);
     };
 
     await pc.setRemoteDescription({ type: "offer", sdp: pack.sdp });
@@ -130,6 +261,7 @@ async function guestJoin(code) {
     $("#sig-out-hint").textContent = "把下面这段回给对方，他粘贴进去就通了：";
     $("#sig-out").value = state.outCode;
     $("#sig-in-hint").textContent = "回信已生成。发出去后等他粘贴，接通会自动跳转。";
+    markStep(3);
 
     toast("回信已生成，发给 TA");
   } catch (e) {
@@ -170,12 +302,14 @@ $("#eye").addEventListener("click", () => {
 });
 
 $("#btn-host").addEventListener("click", hostStart);
+
 $("#btn-join").addEventListener("click", () => {
   const psk = $("#psk").value.trim();
   if (psk.length < 4) return toast("请先填一个和对方完全一样的口令");
   primeAudio();
   teardown(false);
   showScreen("s-signal");
+  markStep(1);
   $("#sig-title").textContent = "加入通话";
   $("#sig-out-box").style.display = "none";
   $("#sig-in-box").style.display = "";
@@ -223,8 +357,39 @@ $("#btn-mute").addEventListener("click", () => {
   state.muted = !state.muted;
   $("#btn-mute").classList.toggle("off", state.muted);
   if (state.capNode) state.capNode.port.postMessage({ mute: state.muted });
-  toast(state.muted ? "已静音" : "已取消静音", 1200);
+  toast(state.muted ? "已静音，你的声音不会传出去" : "已取消静音", 1600);
 });
+
+$("#btn-chat").addEventListener("click", () => toggleChat());
+
+$("#btn-send").addEventListener("click", doSend);
+
+$("#msg-in").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.isComposing) {
+    e.preventDefault();
+    doSend();
+  }
+});
+
+let typingSentAt = 0;
+$("#msg-in").addEventListener("input", () => {
+  const now = Date.now();
+  if (now - typingSentAt > 1500) {
+    typingSentAt = now;
+    sendTextPacket({ k: "typing", v: true });
+  }
+});
+
+$("#btn-verify").addEventListener("click", () => {
+  state.verified = true;
+  const b = $("#btn-verify");
+  b.textContent = "已核对";
+  b.classList.add("done");
+  renderSecurity();
+  toast("安全码已核对", 1600);
+});
+
+$("#stun").addEventListener("change", renderSecurity);
 
 $("#btn-hang").addEventListener("click", () => {
   if (state.dc && state.dc.readyState === "open") sendCtrl({ t: "bye" });
@@ -242,20 +407,24 @@ window.__hl = function () {
   return {
     role: state.role,
     connected: !!(state.dc && state.dc.readyState === "open"),
-    keysReady: !!(state.sendKey && state.recvKey),
+    textChannel: state.dcText ? state.dcText.readyState : null,
+    keysReady: !!(state.sendKey && state.textSendKey),
     sentFrames: state.seq,
     recvFrames: state.lastRecvSeq,
     decryptFails: state.decryptFails,
     mic: !!state.micStream,
     audioState: state.audioCtx ? state.audioCtx.state : null,
     sampleRate: state.audioCtx ? state.audioCtx.sampleRate : null,
-    route: $("#route-badge").textContent,
-    sas: Array.from(document.querySelectorAll("#sas span")).map((s) => s.textContent).join(""),
+    route: state.route,
+    sas: state.sas,
+    verified: state.verified,
+    chatOpen: state.chatOpen,
   };
 };
 
 function boot() {
   state.session = nextSession();
+  renderSecurity();
 
   const saved = localStorage.getItem("heartline.psk");
   if (saved) $("#psk").value = saved;
@@ -268,7 +437,6 @@ function boot() {
     if (psk.length >= 4) {
       toast("邀请已识别，正在接通…", 1800);
       setTimeout(() => {
-        document.querySelector(".panel.active").classList.add("active");
         primeAudio();
         guestJoin(hash);
       }, 400);
@@ -298,6 +466,7 @@ function boot() {
       document.documentElement.dataset.hl = JSON.stringify({
         role: state.role,
         connected: !!(state.dc && state.dc.readyState === "open"),
+        text: state.dcText ? state.dcText.readyState : null,
         sent: state.seq,
         recv: state.lastRecvSeq,
         fails: state.decryptFails,
