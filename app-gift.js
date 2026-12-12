@@ -170,7 +170,7 @@
       }
     },
 
-    /* 烟花：三团爆开 */
+    /* 烟花：四团爆开 */
     firework: {
       dur: 4.3,
       init: function (L) {
@@ -188,9 +188,9 @@
           if (b.fired || L.t < b.at) continue;
           b.fired = true;
           var pal = ['#ffd166', '#ff7fb0', '#9fe6ff', '#c6ffb3', '#ffffff', '#ffa8d8'];
-          for (var k = 0; k < 94; k++) {
-            var ang = (k / 94) * 6.2832 + rnd(-0.05, 0.05);
-            var sp = rnd(115, 300);
+          for (var k = 0; k < 110; k++) {
+            var ang = (k / 110) * 6.2832 + rnd(-0.04, 0.04);
+            var sp = rnd(150, 420);
             L.p.push({
               x: b.x, y: b.y, px: b.x, py: b.y,
               vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp,
@@ -201,9 +201,9 @@
         for (i = 0; i < L.p.length; i++) {
           p = L.p[i];
           p.px = p.x; p.py = p.y;
-          p.vy += 128 * dt;
-          p.vx *= (1 - 0.85 * dt);
-          p.vy *= (1 - 0.85 * dt);
+          p.vy += 150 * dt;
+          p.vx *= (1 - 0.55 * dt);
+          p.vy *= (1 - 0.55 * dt);
           p.x += p.vx * dt;
           p.y += p.vy * dt;
           p.life -= dt;
@@ -217,7 +217,7 @@
           var age = L.t - b.at;
           if (age >= 0 && age < 0.28) {
             var fr = age / 0.28;
-            var rad = 8 + fr * 52;
+            var rad = 10 + fr * 74;
             var gg = cx.createRadialGradient(b.x, b.y, 0, b.x, b.y, rad);
             gg.addColorStop(0, 'rgba(255,255,255,' + (0.88 * (1 - fr)) + ')');
             gg.addColorStop(0.45, 'rgba(255,220,170,' + (0.36 * (1 - fr)) + ')');
@@ -234,16 +234,21 @@
           var a = p.life / p.max;
           var tx = p.x - p.vx * 0.038;
           var ty = p.y - p.vy * 0.038;
+          cx.globalAlpha = a * 0.5;
+          cx.fillStyle = p.c;
+          cx.beginPath();
+          cx.arc(p.x, p.y, 3.2, 0, 6.2832);
+          cx.fill();
           cx.globalAlpha = a;
           cx.strokeStyle = p.c;
-          cx.lineWidth = 3;
+          cx.lineWidth = 3.6;
           cx.beginPath();
           cx.moveTo(tx, ty);
           cx.lineTo(p.x, p.y);
           cx.stroke();
           cx.globalAlpha = a * 0.95;
-          cx.strokeStyle = 'rgba(255,255,255,.92)';
-          cx.lineWidth = 1.1;
+          cx.strokeStyle = 'rgba(255,255,255,.95)';
+          cx.lineWidth = 1.5;
           cx.beginPath();
           cx.moveTo(tx, ty);
           cx.lineTo(p.x, p.y);
