@@ -160,6 +160,14 @@ async function reportRoute() {
   } catch (e) {}
 }
 
+/* 路径会随时间收敛：ICE 收完候选后可能从本地直连升级到 NAT 穿透，
+   所以要在连接后多复查几次，避免两端看到不一样的标签 */
+function scheduleRouteChecks(sess) {
+  [0, 1200, 3200, 6500, 11000].forEach((d) => {
+    setTimeout(() => { if (sess === state.session) reportRoute(); }, d);
+  });
+}
+
 /* ---------------- 数据通道 ---------------- */
 
 function bindDC(dc, sess) {
@@ -187,13 +195,14 @@ function bindDC(dc, sess) {
       if (sess !== state.session) return;
       beginTimer();
       $("#call-hint").textContent = "核对安全码，或直接开始说话";
-      reportRoute();
+      scheduleRouteChecks(sess);
     } catch (e) {
       console.error(e);
       setLock("warn", "麦克风不可用");
       $("#call-hint").textContent = "无法打开麦克风：" + (e.message || "请检查浏览器权限") + "，可以先打字";
       toast("麦克风被拒绝，可以先改用文字聊天", 4200);
       beginTimer();
+      scheduleRouteChecks(sess);
     }
   };
 
