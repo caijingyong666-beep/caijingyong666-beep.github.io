@@ -27,6 +27,10 @@ body{touch-action:pan-x pan-y}
 .fs:active{transform:scale(.92);background:rgba(255,143,192,.16);color:var(--pink);border-color:rgba(255,143,192,.35)}
 .fs.on{color:var(--pink);border-color:rgba(255,143,192,.4);background:rgba(255,143,192,.14)}
 .fsnote{margin:12px 0 2px;font-size:12.5px;line-height:1.75;color:var(--dim2)}
+.turnbox{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.turnbox .tin{display:block;width:100%;margin:8px 0 0;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:rgba(255,214,232,.05);color:var(--ink);font-size:16px}
+.turnbox .tin::placeholder{color:var(--dim2)}
+.turnbox .btn{margin-top:10px}
 </style>
 </head>
 <body>
@@ -42,11 +46,11 @@ body{touch-action:pan-x pan-y}
     <div class='hero'>
       <h1 class='tit'>心跳线</h1>
       <p class='sub'>只有你们两个人的加密通话</p>
-      <p class='sub2'>声音不经过任何服务器，两个人直接连在一起</p>
+      <p class='sub2'>默认不经过任何服务器，两个人直接连在一起</p>
 
       <div class='promise'>
         <span class='pchip'>端到端加密</span>
-        <span class='pchip'>声音不经服务器</span>
+        <span class='pchip'>默认不经服务器</span>
         <span class='pchip'>零外部脚本</span>
       </div>
     </div>
@@ -90,6 +94,14 @@ body{touch-action:pan-x pan-y}
           <li><b>痕迹</b>：无账号、无后端、无日志。文字消息不落盘，挂断即清空。</li>
           <li><b>边界</b>：口令被猜到等于家钥匙丢了一把；页面代码公开可审。</li>
         </ul>
+        <div class='turnbox'>
+          <p class='hint'>跨网络连不上时，可以填一台自己的中继服务器（TURN）。填了以后，只有两端网络都太严、直连打不通时才会用到它；转发的依然是加密后的字节，它看不到内容。</p>
+          <input id='turn-url' class='tin' type='text' autocomplete='off' placeholder='turn:你的服务器.com:3478' />
+          <input id='turn-user' class='tin' type='text' autocomplete='off' placeholder='用户名（服务器要认证才填）' />
+          <input id='turn-pass' class='tin' type='text' autocomplete='off' placeholder='密码' />
+          <button id='turn-save' class='btn subtle' type='button'>保存中继设置</button>
+          <p class='hint' id='turn-state'></p>
+        </div>
       </details>
     </div>
   </section>
@@ -180,6 +192,7 @@ body{touch-action:pan-x pan-y}
 <script src='app-core.js?v=1212e'></script>
 <script src='app-audio.js?v=1212e'></script>
 <script src='app-ui.js?v=1212e'></script>
+<script src='app-net.js?v=1212k'></script>
 <script src='app-bg.js?v=1212j'></script>
 <script>
 /* 邀请链接的 hash 只用于首次识别，识别完即时从地址栏抹掉，
