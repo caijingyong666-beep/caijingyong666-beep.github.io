@@ -169,7 +169,7 @@ textarea::placeholder{color:var(--dim2);font-family:inherit}
 
 .orb{position:relative;width:190px;height:190px;margin:8px auto 22px;border-radius:50%;transform:scale(calc(1 + var(--level,0) * .075));transition:transform .1s linear,width .4s var(--ease),height .4s var(--ease),margin .4s var(--ease)}
 .orb-halo{position:absolute;inset:-13px;border-radius:50%;border:1px solid rgba(255,255,255,.055);box-shadow:0 0 60px -18px rgba(160,120,255,.55)}
-.orb-ring{position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,#ff7ab8,#8b6bff,#5ee7ff,#8b6bff,#ff7ab8);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));animation:spin 8s linear infinite;filter:drop-shadow(0 0 14px rgba(139,107,255,.55))}
+.orb-ring{position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,#ff7ab8,#8b6bff,#5ee7ff,#8b6bff,#ff7ab8);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));animation:spin 8s linear infinite;filter:drop-shadow(0 0 5px rgba(255,150,205,.6)) drop-shadow(0 0 14px rgba(139,107,255,.42))}
 @keyframes spin{to{transform:rotate(360deg)}}
 .orb-wave{position:absolute;inset:0;border-radius:50%;border:1px solid rgba(255,122,184,.4);animation:wave 3.4s ease-out infinite;opacity:0}
 .orb-wave + .orb-wave{animation-delay:1.7s;border-color:rgba(94,231,255,.28)}
