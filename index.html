@@ -145,5 +145,14 @@
 <script src="app-core.js?v=1212d"></script>
 <script src="app-audio.js?v=1212d"></script>
 <script src="app-ui.js?v=1212d"></script>
+<script>
+/* 邀请链接的 hash 只用于首次识别，识别完即时从地址栏抹掉，
+   否则挂断后刷新会被当成"再次加入"而卡在交换连接信息页。 */
+setTimeout(function () {
+  if (location.hash && location.hash.length > 20) {
+    history.replaceState(null, "", location.pathname + location.search);
+  }
+}, 400);
+</script>
 </body>
 </html>
