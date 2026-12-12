@@ -1,6 +1,6 @@
 /* =========================================================
    心跳线 · 音频与传输模块
-   AudioWorklet / 逐帧加解密 / 收发 / 拆线
+   AudioWorklet / 逐帧加解密 / 声音与文字收发 / 拆线
    ========================================================= */
 
 const WORKLET_SRC = `
@@ -96,6 +96,70 @@ class PlaybackProcessor extends AudioWorkletProcessor {
 registerProcessor('playback', PlaybackProcessor);
 `;
 
+/* ---------------- 界面状态 ---------------- */
+
+function setLock(kind, text) {
+  state.lockKind = kind;
+  state.lockText = text;
+  if (typeof renderSecurity === "function") renderSecurity();
+}
+
+function renderSas(sas) {
+  const box = $("#sas");
+  if (!box) return;
+  box.innerHTML = "";
+  for (let i = 0; i < sas.length; i++) {
+    const s = document.createElement("span");
+    s.textContent = sas[i];
+    box.appendChild(s);
+  }
+  state.verified = false;
+  const v = $("#btn-verify");
+  if (v) { v.textContent = "核对一致"; v.classList.remove("done"); }
+}
+
+function beginTimer() {
+  state.startedAt = Date.now();
+  clearInterval(state.timerId);
+  const tick = () => {
+    const t = Math.floor((Date.now() - state.startedAt) / 1000);
+    const m = String(Math.floor(t / 60)).padStart(2, "0");
+    const s = String(t % 60).padStart(2, "0");
+    const el = $("#timer");
+    if (el) el.textContent = m + ":" + s;
+  };
+  tick();
+  state.timerId = setInterval(tick, 500);
+}
+
+async function reportRoute() {
+  if (!state.pc) return;
+  try {
+    const stats = await state.pc.getStats();
+    let pair = null;
+    stats.forEach((r) => {
+      if (r.type === "candidate-pair" && r.state === "succeeded" && r.nominated) pair = r;
+    });
+    if (!pair) {
+      stats.forEach((r) => {
+        if (r.type === "candidate-pair" && r.state === "succeeded" && !pair) pair = r;
+      });
+    }
+    if (!pair) return;
+    const local = stats.get(pair.localCandidateId);
+    const remote = stats.get(pair.remoteCandidateId);
+    const types = [local && local.candidateType, remote && remote.candidateType].filter(Boolean);
+    let label = "";
+    if (types.indexOf("relay") >= 0) label = "中继（内容仍加密）";
+    else if (types.indexOf("srflx") >= 0 || types.indexOf("prflx") >= 0) label = "公网直连";
+    else if (types.indexOf("host") >= 0) label = "局域网直连";
+    if (label) {
+      state.route = label;
+      if (typeof renderSecurity === "function") renderSecurity();
+    }
+  } catch (e) {}
+}
+
 /* ---------------- 数据通道 ---------------- */
 
 function bindDC(dc, sess) {
@@ -106,27 +170,30 @@ function bindDC(dc, sess) {
     if (sess !== state.session) return;
     showScreen("s-call");
     setLock("", "正在建立加密…");
+    let sas;
     try {
-      const sas = await deriveSessionKeys(state.kp.privateKey, state.peerPub, state.psk);
-      if (sess !== state.session) return;
-      renderSas(sas);
-      setLock("ok", "已加密 · 点对点");
-      $("#orb").classList.remove("connecting");
+      sas = await ensureKeys();
     } catch (e) {
       toast("密钥协商失败：" + e.message, 4000);
       return;
     }
+    if (sess !== state.session) return;
+    renderSas(sas);
+    setLock("ok", "已加密 · 点对点");
+    $("#orb").classList.remove("connecting");
+
     try {
       await startAudio();
       if (sess !== state.session) return;
       beginTimer();
-      $("#call-hint").textContent = "核对上面的 6 位安全码，两个人一样才是安全的";
+      $("#call-hint").textContent = "核对安全码，或直接开始说话";
       reportRoute();
     } catch (e) {
       console.error(e);
       setLock("warn", "麦克风不可用");
-      $("#call-hint").textContent = "无法打开麦克风：" + (e.message || "请检查浏览器权限");
-      toast("麦克风被拒绝，请在浏览器地址栏允许麦克风", 4200);
+      $("#call-hint").textContent = "无法打开麦克风：" + (e.message || "请检查浏览器权限") + "，可以先打字";
+      toast("麦克风被拒绝，可以先改用文字聊天", 4200);
+      beginTimer();
     }
   };
 
@@ -135,6 +202,26 @@ function bindDC(dc, sess) {
     if (sess !== state.session) return;
     toast("连接已断开");
     teardown(true);
+  };
+}
+
+function bindTextDC(dc, sess) {
+  state.dcText = dc;
+  dc.binaryType = "arraybuffer";
+
+  dc.onopen = async () => {
+    if (sess !== state.session) return;
+    try {
+      await ensureKeys();
+    } catch (e) { return; }
+    if (sess !== state.session) return;
+    state.textReady = true;
+    if (typeof renderSecurity === "function") renderSecurity();
+  };
+
+  dc.onmessage = (e) => onTextPacket(e.data);
+  dc.onclose = () => {
+    state.textReady = false;
   };
 }
 
@@ -178,7 +265,7 @@ async function onPacket(data) {
   } catch (e) {
     state.decryptFails++;
     if (state.decryptFails === 20) {
-      setLock("warn", "⚠ 解密失败 · 口令不一致");
+      setLock("warn", "解密失败 · 口令不一致");
       $("#call-hint").textContent = "两边口令不一样，声音解不开。挂断后用同一个口令重试。";
     }
     return;
@@ -220,6 +307,75 @@ async function sendAudio(pcmBuffer) {
   out.set(iv, 5);
   out.set(new Uint8Array(ct), 17);
   try { dc.send(out.buffer); } catch (e) {}
+}
+
+/* ---------------- 文字通道 ---------------- */
+
+async function sendTextPacket(obj) {
+  const dc = state.dcText;
+  if (!dc || dc.readyState !== "open") return false;
+  if (!state.textSendKey) {
+    try { await ensureKeys(); } catch (e) { return false; }
+  }
+  if (!state.textSendKey) return false;
+
+  const seq = state.textSeq++;
+  const head = new Uint8Array(5);
+  head[0] = TYPE_TEXT;
+  new DataView(head.buffer).setUint32(1, seq >>> 0);
+
+  const iv = new Uint8Array(12);
+  iv.set(state.textIvPrefix, 0);
+  const dv = new DataView(iv.buffer);
+  dv.setUint32(4, Math.floor(seq / 4294967296));
+  dv.setUint32(8, seq >>> 0);
+
+  const body = enc.encode(JSON.stringify(obj));
+  let ct;
+  try {
+    ct = await crypto.subtle.encrypt(
+      { name: "AES-GCM", iv, additionalData: head }, state.textSendKey, body
+    );
+  } catch (e) { return false; }
+
+  const out = new Uint8Array(5 + 12 + ct.byteLength);
+  out.set(head, 0);
+  out.set(iv, 5);
+  out.set(new Uint8Array(ct), 17);
+  try { dc.send(out.buffer); return true; } catch (e) { return false; }
+}
+
+async function onTextPacket(data) {
+  if (!(data instanceof ArrayBuffer)) return;
+  const u = new Uint8Array(data);
+  if (u.length < 18 || !state.textRecvKey) return;
+
+  const seq = new DataView(u.buffer, u.byteOffset + 1, 4).getUint32(0);
+  if (seq <= state.lastTextSeq) return;
+
+  const iv = u.slice(5, 17);
+  const aad = u.slice(0, 5);
+  const ct = u.slice(17);
+
+  let plain;
+  try {
+    plain = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv, additionalData: aad }, state.textRecvKey, ct
+    );
+  } catch (e) { return; }
+  state.lastTextSeq = seq;
+
+  let msg;
+  try { msg = JSON.parse(dec.decode(plain)); } catch (e) { return; }
+
+  if (msg.k === "typing") {
+    if (typeof showTyping === "function") showTyping(!!msg.v);
+    return;
+  }
+  if (msg.k === "msg" && typeof msg.v === "string") {
+    if (typeof showTyping === "function") showTyping(false);
+    if (typeof pushMessage === "function") pushMessage("them", msg.v);
+  }
 }
 
 /* ---------------- 音频管线 ---------------- */
@@ -296,89 +452,36 @@ function startMeter() {
   loop();
 }
 
-/* ---------------- 界面状态 ---------------- */
-
-function setLock(kind, text) {
-  const el = $("#lock-badge");
-  el.className = "badge" + (kind === "ok" ? " ok" : kind === "warn" ? " warn" : "");
-  el.textContent = text;
-}
-
-function renderSas(sas) {
-  const box = $("#sas");
-  box.innerHTML = "";
-  for (let i = 0; i < sas.length; i++) {
-    const s = document.createElement("span");
-    s.textContent = sas[i];
-    box.appendChild(s);
-  }
-}
-
-function beginTimer() {
-  state.startedAt = Date.now();
-  clearInterval(state.timerId);
-  const tick = () => {
-    const t = Math.floor((Date.now() - state.startedAt) / 1000);
-    const m = String(Math.floor(t / 60)).padStart(2, "0");
-    const s = String(t % 60).padStart(2, "0");
-    $("#timer").textContent = m + ":" + s;
-  };
-  tick();
-  state.timerId = setInterval(tick, 500);
-}
-
-async function reportRoute() {
-  if (!state.pc) return;
-  try {
-    const stats = await state.pc.getStats();
-    let pair = null;
-    stats.forEach((r) => {
-      if (r.type === "candidate-pair" && r.state === "succeeded" && r.nominated) pair = r;
-    });
-    if (!pair) {
-      stats.forEach((r) => {
-        if (r.type === "candidate-pair" && r.state === "succeeded" && !pair) pair = r;
-      });
-    }
-    if (!pair) return;
-    const local = stats.get(pair.localCandidateId);
-    const remote = stats.get(pair.remoteCandidateId);
-    const types = [local && local.candidateType, remote && remote.candidateType].filter(Boolean);
-    let label = "";
-    if (types.indexOf("relay") >= 0) label = "中继（内容仍加密）";
-    else if (types.indexOf("srflx") >= 0 || types.indexOf("prflx") >= 0) label = "公网直连";
-    else if (types.indexOf("host") >= 0) label = "局域网直连";
-    if (label) {
-      const el = $("#route-badge");
-      el.textContent = label;
-      el.className = "badge dim";
-    }
-  } catch (e) {}
-}
-
 /* ---------------- 拆线 ---------------- */
 
 function teardown(goHome) {
   const dc = state.dc;
+  const dcT = state.dcText;
   const pc = state.pc;
   state.dc = null;
+  state.dcText = null;
   state.pc = null;
 
   if (dc) { dc.onopen = null; dc.onmessage = null; dc.onclose = null; }
+  if (dcT) { dcT.onopen = null; dcT.onmessage = null; dcT.onclose = null; }
   if (pc) { pc.onconnectionstatechange = null; pc.ondatachannel = null; }
 
   clearInterval(state.timerId);
   state.timerId = null;
   if (state.rafId) cancelAnimationFrame(state.rafId);
   state.rafId = null;
+  clearTimeout(state.typingTimer);
+  state.typingTimer = null;
 
   try { state.micStream && state.micStream.getTracks().forEach((t) => t.stop()); } catch (e) {}
   try { state.playNode && state.playNode.port.postMessage("reset"); } catch (e) {}
   try { state.audioCtx && state.audioCtx.close(); } catch (e) {}
   try { dc && dc.close(); } catch (e) {}
+  try { dcT && dcT.close(); } catch (e) {}
   try { pc && pc.close(); } catch (e) {}
   try { if (primedCtx) { primedCtx.close(); primedCtx = null; } } catch (e) {}
 
+  keyPromise = null;
   state.audioCtx = null;
   state.micStream = null;
   state.capNode = null;
@@ -386,24 +489,48 @@ function teardown(goHome) {
   state.analyser = null;
   state.sendKey = null;
   state.recvKey = null;
+  state.textSendKey = null;
+  state.textRecvKey = null;
+  state.ivPrefix = null;
+  state.textIvPrefix = null;
   state.peerPub = null;
   state.kp = null;
   state.role = null;
   state.outCode = "";
   state.seq = 0;
   state.lastRecvSeq = -1;
+  state.textSeq = 0;
+  state.lastTextSeq = -1;
   state.decryptFails = 0;
   state.muted = false;
+  state.sas = "";
+  state.verified = false;
+  state.chatOpen = false;
+  state.unread = 0;
+  state.textReady = false;
   state.session = nextSession();
 
-  $("#orb").style.setProperty("--level", 0);
-  $("#orb").classList.add("connecting");
-  $("#timer").textContent = "00:00";
-  $("#route-badge").textContent = "线路探测中";
-  $("#route-badge").className = "badge dim";
+  const orb = $("#orb");
+  if (orb) { orb.style.setProperty("--level", 0); orb.classList.add("connecting"); }
+  const timer = $("#timer");
+  if (timer) timer.textContent = "00:00";
+  state.route = "线路探测中";
   setLock("", "正在建立连接");
-  $("#btn-mute").classList.remove("off");
-  $("#call-hint").textContent = "等对方接起后会自动开始计时";
+
+  const muteBtn = $("#btn-mute");
+  if (muteBtn) muteBtn.classList.remove("off");
+  const chatBtn = $("#btn-chat");
+  if (chatBtn) chatBtn.classList.remove("active", "has-dot");
+  const sCall = $("#s-call");
+  if (sCall) sCall.classList.remove("chat-open");
+  const vbtn = $("#btn-verify");
+  if (vbtn) { vbtn.textContent = "核对一致"; vbtn.classList.remove("done"); }
+
+  const hint = $("#call-hint");
+  if (hint) hint.textContent = "等对方接起后会自动开始计时";
+
+  if (typeof clearChat === "function") clearChat();
+  if (typeof showTyping === "function") showTyping(false);
   renderSas("——————");
 
   if (goHome) showScreen("s-home");
