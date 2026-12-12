@@ -2,7 +2,7 @@
 <html lang='zh-CN'>
 <head>
 <meta charset='utf-8' />
-<meta name='viewport' content='width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content' />
+<meta name='viewport' content='width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content' />
 <meta name='theme-color' content='#150610' />
 <meta name='apple-mobile-web-app-capable' content='yes' />
 <meta name='apple-mobile-web-app-status-bar-style' content='black-translucent' />
@@ -14,12 +14,39 @@
 <style>
 /* 浏览器界面适配：让浏览器自己那条工具栏也走暗色，并把滚动回弹时的白底填掉 */
 html{background:#150610;color-scheme:dark;overscroll-behavior:none}
+/* 锁死缩放：单指可滚，双指不再放大 */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;touch-action:pan-x pan-y}
+body{touch-action:pan-x pan-y}
+#psk,#sig-in,#sig-out,#msg-in,.composer input{font-size:16px}
 /* 全屏小按钮 */
 .fs{display:inline-flex;align-items:center;justify-content:center;flex:none;width:28px;height:28px;margin:-3px 0 -3px 2px;padding:0;border:1px solid var(--line);border-radius:10px;background:rgba(255,214,232,.05);color:var(--dim);cursor:pointer;transition:transform .3s var(--ease),background .3s,color .3s,border-color .3s}
 .fs svg{width:13px;height:13px}
 .fs:active{transform:scale(.92);background:rgba(255,143,192,.16);color:var(--pink);border-color:rgba(255,143,192,.35)}
 .fs.on{color:var(--pink);border-color:rgba(255,143,192,.4);background:rgba(255,143,192,.14)}
 .fsnote{margin:12px 0 2px;font-size:12.5px;line-height:1.75;color:var(--dim2)}
+/* ---------- 礼物 ---------- */
+.gift-sheet{position:fixed;inset:0;z-index:70;display:none}
+.gift-sheet.on{display:block}
+.gs-mask{position:absolute;inset:0;background:rgba(8,2,8,.62);backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px);animation:gFade .25s ease}
+.gs-card{position:absolute;left:0;right:0;bottom:0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));border-radius:26px 26px 0 0;background:linear-gradient(180deg,#3b1227,#1b0713);border-top:1px solid rgba(255,143,192,.3);box-shadow:0 -22px 54px -22px rgba(0,0,0,.92);animation:gUp .36s var(--ease)}
+.gs-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;font-size:13.5px;letter-spacing:.08em;color:#fbe4ee}
+.gs-head button{width:30px;height:30px;padding:0;border-radius:50%;border:1px solid rgba(255,214,232,.16);background:rgba(255,214,232,.06);color:#e8c6d6;font-size:16px;line-height:1;cursor:pointer;display:grid;place-items:center}
+.gift-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.gift-item{display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 2px 7px;border-radius:15px;border:1px solid rgba(255,214,232,.12);background:rgba(255,214,232,.05);cursor:pointer;transition:transform .2s var(--ease),background .2s,border-color .2s}
+.gift-item:active{transform:scale(.93);background:rgba(255,143,192,.17);border-color:rgba(255,143,192,.42)}
+.gi-e{font-size:22px;line-height:1.15}
+.gi-n{font-size:10px;letter-spacing:.06em;color:#d8b2c6}
+.gs-note{margin:12px 2px 0;font-size:11px;line-height:1.7;color:#8d6a7c}
+.gift-fx{position:fixed;inset:0;z-index:60;pointer-events:none;display:none}
+.gift-fx.on{display:block}
+#gift-canvas{position:absolute;inset:0;width:100%;height:100%}
+.gift-name{position:absolute;left:0;right:0;top:13%;text-align:center;opacity:0}
+.gift-name.show{animation:gnIn 3.3s var(--ease) forwards}
+.gn-t{display:block;font-family:var(--serif);font-size:29px;letter-spacing:.16em;color:#ffe6f1;text-shadow:0 0 28px rgba(255,120,170,.72),0 8px 34px rgba(0,0,0,.65)}
+.gn-s{display:block;margin-top:7px;font-size:13px;letter-spacing:.22em;color:#ffb3d0}
+@keyframes gUp{from{transform:translateY(103%)}to{transform:none}}
+@keyframes gFade{from{opacity:0}to{opacity:1}}
+@keyframes gnIn{0%{opacity:0;transform:translateY(16px) scale(.94)}16%{opacity:1;transform:none}74%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-12px)}}
 </style>
 </head>
 <body>
@@ -157,6 +184,9 @@ html{background:#150610;color-scheme:dark;overscroll-behavior:none}
           <svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'><path d='M21 11.5a8.4 8.4 0 0 1-9 8.4 9.9 9.9 0 0 1-4-.9L3 20.5l1.5-4.6a8.4 8.4 0 0 1-.9-3.9 8.4 8.4 0 0 1 8.4-8.4 8.4 8.4 0 0 1 9 8.4z'/></svg>
           <span class='dot' id='chat-dot'></span>
         </button>
+        <button id='btn-gift' class='rbtn' title='送礼物' aria-label='送礼物'>
+          <svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'><rect x='3.5' y='8.5' width='17' height='12' rx='2'/><path d='M3.5 12.5h17'/><path d='M12 8.5v12'/><path d='M12 8.5S10 3.6 7.7 4.4a2 2 0 0 0 .5 3.9c1.6.1 3.8.2 3.8.2z'/><path d='M12 8.5S14 3.6 16.3 4.4a2 2 0 0 1-.5 3.9c-1.6.1-3.8.2-3.8.2z'/></svg>
+        </button>
       </div>
       <div class='composer'>
         <input id='msg-in' type='text' placeholder='说点什么，只有 TA 能看到' maxlength='500' enterkeyhint='send' autocomplete='off' />
@@ -165,6 +195,17 @@ html{background:#150610;color-scheme:dark;overscroll-behavior:none}
     </div>
 
     <p class='hint center' id='call-hint'>等对方接起后会自动开始计时</p>
+
+    <div class='gift-fx' id='gift-fx'><canvas id='gift-canvas'></canvas><div class='gift-name' id='gift-name'><span class='gn-t'></span><span class='gn-s'></span></div></div>
+
+    <div class='gift-sheet' id='gift-sheet'>
+      <div class='gs-mask' id='gs-mask'></div>
+      <div class='gs-card'>
+        <div class='gs-head'><span>送 TA 一份心动</span><button id='gift-close' type='button' aria-label='关闭'>×</button></div>
+        <div class='gift-grid' id='gift-grid'></div>
+        <p class='gs-note'>礼物只是屏幕上一段动画：加密通道里传一个礼物编号，两端各自演一遍。不花钱，不联网，挂断就没了。</p>
+      </div>
+    </div>
   </section>
 
 </main>
@@ -172,6 +213,7 @@ html{background:#150610;color-scheme:dark;overscroll-behavior:none}
 <script src='app-core.js?v=1212e'></script>
 <script src='app-audio.js?v=1212e'></script>
 <script src='app-ui.js?v=1212e'></script>
+<script src='app-gift.js?v=1212h'></script>
 <script>
 /* 邀请链接的 hash 只用于首次识别，识别完即时从地址栏抹掉，
    否则挂断后刷新会被当成'再次加入'而卡在交换连接信息页。 */
@@ -213,6 +255,34 @@ setTimeout(function () {
     var b = document.getElementById(ids[k]);
     if (!b) continue;
     b.addEventListener('click', function () { if (!isFs()) reqFs(); });
+  }
+})();
+</script>
+<script>
+/* 手机端：禁掉双指/双击缩放；输入框聚焦后键盘把页面顶起来时拉回原位 */
+(function () {
+  document.addEventListener('gesturestart', function (e) { e.preventDefault(); }, { passive: false });
+  document.addEventListener('gesturechange', function (e) { e.preventDefault(); }, { passive: false });
+  document.addEventListener('gestureend', function (e) { e.preventDefault(); }, { passive: false });
+  document.addEventListener('touchmove', function (e) {
+    if (e.touches && e.touches.length > 1) e.preventDefault();
+  }, { passive: false });
+  function isField(el) { return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA'); }
+  function pullBack() {
+    if (window.scrollY || window.pageYOffset) window.scrollTo(0, 0);
+    if (document.documentElement.scrollTop) document.documentElement.scrollTop = 0;
+    if (document.body && document.body.scrollTop) document.body.scrollTop = 0;
+  }
+  document.addEventListener('focusin', function (e) {
+    if (isField(e.target)) setTimeout(pullBack, 300);
+  });
+  window.addEventListener('resize', function () {
+    if (isField(document.activeElement)) setTimeout(pullBack, 120);
+  });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', function () {
+      if (isField(document.activeElement)) setTimeout(pullBack, 120);
+    });
   }
 })();
 </script>
