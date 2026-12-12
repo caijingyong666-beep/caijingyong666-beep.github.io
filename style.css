@@ -182,12 +182,12 @@ textarea::placeholder{color:var(--dim2);font-family:inherit}
   box-shadow:inset 0 0 52px rgba(139,107,255,.4), 0 0 calc(20px + var(--level,0) * 60px) rgba(255,122,184,.38);
   transition:box-shadow .1s linear;
 }
-.heart{font-size:48px;line-height:1;color:#ffe3ef;filter:drop-shadow(0 0 20px rgba(255,122,184,.95));animation:beat 2.6s ease-in-out infinite}
+.heart{font-size:58px;line-height:1;color:#ffe3ef;filter:drop-shadow(0 0 22px rgba(255,122,184,.95));animation:beat 2.6s ease-in-out infinite}
 @keyframes beat{0%,100%{transform:scale(1)}12%{transform:scale(1.13)}24%{transform:scale(1)}36%{transform:scale(1.08)}48%{transform:scale(1)}}
 
 .timer{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:40px;font-weight:200;letter-spacing:.08em;font-variant-numeric:tabular-nums;background:linear-gradient(180deg,#fff,#a996e8);-webkit-background-clip:text;background-clip:text;color:transparent;margin-bottom:4px;transition:font-size .4s var(--ease)}
 
-.sas-wrap{margin:16px 0 0;transition:.3s var(--ease)}
+.sas-wrap{margin:16px 0 0;display:flex;flex-direction:column;align-items:center;transition:.3s var(--ease)}
 .sas-label{font-size:10.5px;color:var(--dim2);letter-spacing:.09em;margin-bottom:9px}
 .sas{display:inline-flex;gap:7px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:19px;font-weight:600;color:#e9e2ff}
 .sas span{padding:6px 9px;border-radius:9px;background:rgba(255,255,255,.055);border:1px solid var(--line);min-width:26px;text-align:center}
@@ -201,9 +201,9 @@ textarea::placeholder{color:var(--dim2);font-family:inherit}
 .call.chat-open .stage{flex:0 0 auto;padding:0 0 4px}
 .call.chat-open .orb{width:62px;height:62px;margin:2px auto 6px}
 .call.chat-open .orb-halo{inset:-5px}
-.call.chat-open .heart{font-size:17px;animation:none}
+.call.chat-open .heart{font-size:20px;animation:none}
 .call.chat-open .timer{font-size:15px;margin-bottom:0}
-.call.chat-open .sas-wrap{display:flex;align-items:center;justify-content:center;gap:7px;margin:5px 0 0}
+.call.chat-open .sas-wrap{flex-direction:row;justify-content:center;gap:7px;margin:5px 0 0}
 .call.chat-open .sas-wrap::before{content:"安全码";font-size:9.5px;color:var(--dim2);letter-spacing:.1em;flex:none}
 .call.chat-open .sas-label{display:none}
 .call.chat-open .sas{display:inline-flex;gap:4px;font-size:12px}
@@ -285,7 +285,7 @@ textarea::placeholder{color:var(--dim2);font-family:inherit}
 }
 @media (max-height:700px){
   .orb{width:140px;height:140px;margin:0 auto 14px}
-  .heart{font-size:34px}
+  .heart{font-size:40px}
   .timer{font-size:30px}
   .sas-wrap{margin:10px 0 0}
   .sas{font-size:17px;gap:5px}
