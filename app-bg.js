@@ -87,6 +87,7 @@
   }
 
   function comeBack() {
+    armOn();
     resumeCtx();
     setTimeout(resumeCtx, 120);
     setTimeout(resumeCtx, 460);
@@ -100,6 +101,34 @@
   }
 
   function goAway() { hiddenAt = Date.now(); }
+
+  /* iOS：AudioContext 被系统挂起后，resume() 必须在一次真实触摸/点击里调用才生效，
+     光靠 visibilitychange 里自动 resume 常被 Safari 拒绝。
+     所以回前台后的 12 秒内，任意一次触摸/点击都顺手把音频拉起来。 */
+  var EV = ['pointerdown', 'touchstart', 'click', 'keydown'];
+  var armUntil = 0;
+  var armed = false;
+  function armOff() {
+    if (!armed) return;
+    armed = false;
+    for (var i = 0; i < EV.length; i++) document.removeEventListener(EV[i], armFire, true);
+  }
+  function armFire() {
+    if (Date.now() > armUntil) { armOff(); return; }
+    resumeCtx();
+    setTimeout(resumeCtx, 90);
+    setTimeout(ensureMic, 60);
+    setTimeout(dropBacklog, 30);
+    setTimeout(restartMeter, 200);
+  }
+  function armOn() {
+    armUntil = Date.now() + 12000;
+    if (armed) return;
+    armed = true;
+    for (var i = 0; i < EV.length; i++) {
+      document.addEventListener(EV[i], armFire, { capture: true, passive: true });
+    }
+  }
 
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'visible') comeBack(); else goAway();
@@ -134,5 +163,5 @@
   });
   keepAwake();
 
-  window.__hlBg = { resume: resumeCtx, drop: dropBacklog, mic: ensureMic, ok: connOk };
+  window.__hlBg = { resume: resumeCtx, drop: dropBacklog, mic: ensureMic, ok: connOk, arm: armOn };
 })();
