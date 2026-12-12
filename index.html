@@ -11,6 +11,16 @@
 <link rel='icon' href='data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%279%27 fill=%27%23150610%27/%3E%3Cpath d=%27M16 25.5s-8-4.8-8-10.3A4.5 4.5 0 0 1 16 12.4a4.5 4.5 0 0 1 8 2.8c0 5.5-8 10.3-8 10.3z%27 fill=%27%23ff8fc0%27/%3E%3C/svg%3E' />
 <title>心跳线 · 只属于我们</title>
 <link rel='stylesheet' href='style.css?v=1212e' />
+<style>
+/* 浏览器界面适配：让浏览器自己那条工具栏也走暗色，并把滚动回弹时的白底填掉 */
+html{background:#150610;color-scheme:dark;overscroll-behavior:none}
+/* 全屏小按钮 */
+.fs{display:inline-flex;align-items:center;justify-content:center;flex:none;width:28px;height:28px;margin:-3px 0 -3px 2px;padding:0;border:1px solid var(--line);border-radius:10px;background:rgba(255,214,232,.05);color:var(--dim);cursor:pointer;transition:transform .3s var(--ease),background .3s,color .3s,border-color .3s}
+.fs svg{width:13px;height:13px}
+.fs:active{transform:scale(.92);background:rgba(255,143,192,.16);color:var(--pink);border-color:rgba(255,143,192,.35)}
+.fs.on{color:var(--pink);border-color:rgba(255,143,192,.4);background:rgba(255,143,192,.14)}
+.fsnote{margin:12px 0 2px;font-size:12.5px;line-height:1.75;color:var(--dim2)}
+</style>
 </head>
 <body>
 <div class='aura'><i></i><i></i><i></i></div>
@@ -20,7 +30,7 @@
 
   <!-- 首页 -->
   <section id='s-home' class='panel screen active'>
-    <div class='brand'><i class='dot'></i><span>端到端直连</span><span class='tag'>P2P</span></div>
+    <div class='brand'><i class='dot'></i><span>端到端直连</span><span class='tag'>P2P</span><button id='btn-fs' class='fs' type='button' aria-label='全屏'><svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round'><path d='M4 9V5a1 1 0 0 1 1-1h4'/><path d='M16 4h4a1 1 0 0 1 1 1v4'/><path d='M20 15v4a1 1 0 0 1-1 1h-4'/><path d='M8 20H4a1 1 0 0 1-1-1v-4'/></svg></button></div>
 
     <div class='hero'>
       <h1 class='tit'>心跳线</h1>
@@ -58,6 +68,7 @@
       <p class='footline'>不用注册，不用登录 · 口令不上传，消息不落盘<br>挂断即清空，没有服务器记得你们说过什么</p>
       <details class='adv'>
         <summary>高级与安全说明</summary>
+          <p class='fsnote'>想把上下两条浏览器白边彻底去掉：点右上角的小按钮进全屏；或者把这个网址「添加到主屏幕」，从桌面图标打开就是没有地址栏的全屏 App。</p>
         <label class='switch'>
           <input id='stun' type='checkbox' checked />
           <span>允许 STUN 探测公网地址（跨网络通话必需）</span>
@@ -163,12 +174,47 @@
 <script src='app-ui.js?v=1212e'></script>
 <script>
 /* 邀请链接的 hash 只用于首次识别，识别完即时从地址栏抹掉，
-   否则挂断后刷新会被当成再次加入而卡在交换连接信息页。 */
+   否则挂断后刷新会被当成'再次加入'而卡在交换连接信息页。 */
 setTimeout(function () {
   if (location.hash && location.hash.length > 20) {
     history.replaceState(null, '', location.pathname + location.search);
   }
 }, 400);
+</script>
+<script>
+/* 手机浏览器自带的地址栏/工具栏是它自己的界面，页面改不了；
+   但可以点一下进全屏，把它整条收起来。 */
+(function () {
+  var docEl = document.documentElement;
+  var fsBtn = document.getElementById('btn-fs');
+  var mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+  function isFs() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  function reqFs() {
+    try {
+      if (docEl.requestFullscreen) { var p = docEl.requestFullscreen({ navigationUI: 'hidden' }); if (p && p.catch) p.catch(function () {}); }
+      else if (docEl.webkitRequestFullscreen) docEl.webkitRequestFullscreen();
+    } catch (e) {}
+  }
+  function exitFs() {
+    try {
+      if (document.exitFullscreen) { var p = document.exitFullscreen(); if (p && p.catch) p.catch(function () {}); }
+      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+    } catch (e) {}
+  }
+  function sync() { if (fsBtn) fsBtn.classList.toggle('on', isFs()); }
+  if (fsBtn) {
+    if (!mobile || !(docEl.requestFullscreen || docEl.webkitRequestFullscreen)) fsBtn.style.display = 'none';
+    fsBtn.addEventListener('click', function () { if (isFs()) exitFs(); else reqFs(); });
+  }
+  document.addEventListener('fullscreenchange', sync);
+  document.addEventListener('webkitfullscreenchange', sync);
+  var ids = ['btn-host', 'btn-join'];
+  for (var k = 0; k < ids.length; k++) {
+    var b = document.getElementById(ids[k]);
+    if (!b) continue;
+    b.addEventListener('click', function () { if (!isFs()) reqFs(); });
+  }
+})();
 </script>
 </body>
 </html>
