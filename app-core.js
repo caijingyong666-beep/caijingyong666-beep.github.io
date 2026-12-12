@@ -12,6 +12,7 @@ const dec = new TextDecoder();
 const OUT_RATE = 24000;
 const TYPE_AUDIO = 1;
 const TYPE_CTRL = 2;
+const TYPE_TEXT = 3;
 
 /* ---------------- 基础工具 ---------------- */
 
@@ -79,11 +80,17 @@ const state = {
   peerPub: null,
   pc: null,
   dc: null,
+  dcText: null,
   sendKey: null,
   recvKey: null,
+  textSendKey: null,
+  textRecvKey: null,
   ivPrefix: null,
+  textIvPrefix: null,
   seq: 0,
   lastRecvSeq: -1,
+  textSeq: 0,
+  lastTextSeq: -1,
   decryptFails: 0,
   audioCtx: null,
   micStream: null,
@@ -96,6 +103,15 @@ const state = {
   rafId: null,
   outCode: "",
   session: 0,
+  sas: "",
+  lockKind: "",
+  lockText: "正在建立连接",
+  route: "线路探测中",
+  verified: false,
+  chatOpen: false,
+  unread: 0,
+  typingTimer: null,
+  textReady: false,
 };
 
 let sessionCounter = 0;
@@ -129,9 +145,21 @@ async function deriveSessionKeys(privateKey, peerPubRaw, psk) {
   const k1 = await crypto.subtle.importKey("raw", okm.slice(0, 32), "AES-GCM", false, ["encrypt", "decrypt"]);
   const k2 = await crypto.subtle.importKey("raw", okm.slice(32, 64), "AES-GCM", false, ["encrypt", "decrypt"]);
 
+  /* 文字通道用独立子密钥，跟声音不共用一套 */
+  const baseT = await crypto.subtle.importKey("raw", shared, "HKDF", false, ["deriveBits"]);
+  const okmT = await crypto.subtle.deriveBits(
+    { name: "HKDF", hash: "SHA-256", salt: pskHash, info: enc.encode("heartline/text/v1") },
+    baseT, 512
+  );
+  const t1 = await crypto.subtle.importKey("raw", okmT.slice(0, 32), "AES-GCM", false, ["encrypt", "decrypt"]);
+  const t2 = await crypto.subtle.importKey("raw", okmT.slice(32, 64), "AES-GCM", false, ["encrypt", "decrypt"]);
+
   const isHost = state.role === "host";
   state.sendKey = isHost ? k1 : k2;
   state.recvKey = isHost ? k2 : k1;
+  state.textSendKey = isHost ? t1 : t2;
+  state.textRecvKey = isHost ? t2 : t1;
+  state.textIvPrefix = crypto.getRandomValues(new Uint8Array(4));
 
   const myPub = await exportPub(state.kp);
   const pubs = [hex(myPub), hex(peerPubRaw)].sort().join("|");
@@ -140,6 +168,17 @@ async function deriveSessionKeys(privateKey, peerPubRaw, psk) {
   );
   const n = new DataView(sasBuf).getUint32(0) % 1000000;
   return String(n).padStart(6, "0");
+}
+
+let keyPromise = null;
+function ensureKeys() {
+  if (state.sendKey && state.textSendKey) return Promise.resolve(state.sas);
+  if (!keyPromise) {
+    keyPromise = deriveSessionKeys(state.kp.privateKey, state.peerPub, state.psk)
+      .then((sas) => { state.sas = sas; return sas; })
+      .catch((e) => { keyPromise = null; throw e; });
+  }
+  return keyPromise;
 }
 
 /* ---------------- 信令包 ---------------- */
