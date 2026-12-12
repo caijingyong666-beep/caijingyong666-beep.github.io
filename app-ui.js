@@ -16,10 +16,9 @@ function renderSecurity() {
 
   const stunOn = !$("#stun") || $("#stun").checked;
   items.push([stunOn ? "" : "ok", stunOn ? "STUN 仅探测地址" : "无外部网络请求"]);
-  items.push(["", "零服务器"]);
-  items.push(["", "无第三方脚本"]);
-  items.push([state.verified ? "ok" : "warn", state.verified ? "安全码已核对" : "安全码待核对"]);
+  items.push(["", "零服务器 · 无第三方脚本"]);
   if (state.textReady) items.push(["ok", "文字通道已加密"]);
+  if (state.verified) items.push(["ok", "安全码已核对"]);
 
   bar.innerHTML = "";
   items.forEach((pair, i) => {
